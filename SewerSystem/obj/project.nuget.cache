@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "dgSpecHash": "yrEgRPDGZC4=",
+  "dgSpecHash": "KbQVARaW05o=",
   "success": true,
   "projectFilePath": "C:\\Users\\Will\\source\\repos\\itsWilliam-San\\Sewerage-System\\SewerSystem\\Connector.csproj",
   "expectedPackageFiles": [
@@ -8,7 +8,10 @@
     "C:\\Users\\Will\\.nuget\\packages\\microsoft.xaml.behaviors.wpf\\1.1.77\\microsoft.xaml.behaviors.wpf.1.1.77.nupkg.sha512",
     "C:\\Users\\Will\\.nuget\\packages\\morelinq\\4.4.0\\morelinq.4.4.0.nupkg.sha512",
     "C:\\Users\\Will\\.nuget\\packages\\newtonsoft.json\\13.0.4\\newtonsoft.json.13.0.4.nupkg.sha512",
+    "C:\\Users\\Will\\.nuget\\packages\\serilog\\4.4.0\\serilog.4.4.0.nupkg.sha512",
+    "C:\\Users\\Will\\.nuget\\packages\\serilog.sinks.file\\7.0.0\\serilog.sinks.file.7.0.0.nupkg.sha512",
     "C:\\Users\\Will\\.nuget\\packages\\system.buffers\\4.6.1\\system.buffers.4.6.1.nupkg.sha512",
+    "C:\\Users\\Will\\.nuget\\packages\\system.diagnostics.diagnosticsource\\8.0.1\\system.diagnostics.diagnosticsource.8.0.1.nupkg.sha512",
     "C:\\Users\\Will\\.nuget\\packages\\system.io.pipelines\\10.0.13\\system.io.pipelines.10.0.13.nupkg.sha512",
     "C:\\Users\\Will\\.nuget\\packages\\system.memory\\4.6.3\\system.memory.4.6.3.nupkg.sha512",
     "C:\\Users\\Will\\.nuget\\packages\\system.numerics.vectors\\4.6.1\\system.numerics.vectors.4.6.1.nupkg.sha512",

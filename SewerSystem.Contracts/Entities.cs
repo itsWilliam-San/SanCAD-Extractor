@@ -70,8 +70,8 @@ public abstract class Station
 
 public class Intermediate : Station
 {
-    public Intermediate(string id, decimal terrainLevel, decimal invertLevel, decimal depth) 
-        : base(id,  terrainLevel, invertLevel, depth)
+    public Intermediate(string id, decimal terrainLevel, decimal invertLevel, decimal depth)
+        : base(id, terrainLevel, invertLevel, depth)
     {
     }
 }
@@ -93,9 +93,9 @@ public class Manhole : Station
 
         return current;
     }
-    
-    public Manhole(string id, decimal terrainLevel, decimal invertLevel, decimal depth) 
-        : base(id,  terrainLevel, invertLevel, depth)
+
+    public Manhole(string id, decimal terrainLevel, decimal invertLevel, decimal depth)
+        : base(id, terrainLevel, invertLevel, depth)
     {
     }
 }
@@ -137,7 +137,7 @@ public class PluginInfoAttribute : Attribute
     public string Description { get; }
     public string Version { get; }
     public string Author { get; }
-    
+
     public PluginInfoAttribute(string name, string description, string version, string author)
     {
         Name = name;
@@ -244,9 +244,6 @@ public class StationDTO
 
 public class RpcRequest
 {
-    [JsonPropertyName("jsonrpc")]
-    public string JsonRpc { get; set; } = "2.0";
-
     [JsonPropertyName("id")]
     public object? Id { get; set; }
 
@@ -268,9 +265,6 @@ public class RpcRequest
 
 public class RpcResponse
 {
-    [JsonPropertyName("jsonrpc")]
-    public string JsonRpc { get; set; } = "2.0";
-
     [JsonPropertyName("id")]
     public object? Id { get; set; }
 

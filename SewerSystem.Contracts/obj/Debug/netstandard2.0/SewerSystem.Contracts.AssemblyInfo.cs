@@ -14,7 +14,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("SewerSystem.Contracts")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+a6363b839b30150a86fbf90c9f9c6a741db41c3b")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+a7785e37db5f3a8d769e6871d7554ea4daab41e8")]
 [assembly: System.Reflection.AssemblyProductAttribute("SewerSystem.Contracts")]
 [assembly: System.Reflection.AssemblyTitleAttribute("SewerSystem.Contracts")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

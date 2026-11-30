@@ -1,18 +1,20 @@
+using SewerSystem.Contracts;
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net.Sockets;
+using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Channels;
 using System.Threading.Tasks;
-using Exception = System.Exception;
-using SewerSystem.Contracts;
 using ZwSoft.ZwCAD.ApplicationServices.Core;
 using ZwSoft.ZwCAD.DatabaseServices;
 using ZwSoft.ZwCAD.EditorInput;
 using ZwSoft.ZwCAD.Runtime;
+using Exception = System.Exception;
 
 [assembly: CommandClass(typeof(SewerSystem.Main))]
 [assembly: ExtensionApplication(typeof(SewerSystem.SewerSystemApp))]
@@ -98,46 +100,23 @@ namespace SewerSystem
             _reconnectTrigger.Set();
         }
 
-        private static string LoadManifestJson()
-        {
-            var candidates = new[]
-            {
-                Path.Combine(Path.GetDirectoryName(typeof(SewerSystemApp).Assembly.Location) ?? string.Empty, "manifest.json"),
-                Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "manifest.json"),
-                Path.Combine(Directory.GetCurrentDirectory(), "manifest.json")
-            };
-
-            foreach (var path in candidates)
-            {
-                if (File.Exists(path))
-                {
-                    var raw = File.ReadAllText(path, Encoding.UTF8);
-                    using var doc = JsonDocument.Parse(raw);
-                    return JsonSerializer.Serialize(doc.RootElement, new JsonSerializerOptions { WriteIndented = false });
-                }
-            }
-
-            throw new FileNotFoundException("manifest.json não foi encontrado.");
-        }
-
         private async Task ConnectionLoopAsync(CancellationToken cancellationToken)
         {
+            const int MAX_ATTEMPT = 5;
+            int currentAtempt = 0;
+
             while (!cancellationToken.IsCancellationRequested && !_disposed)
             {
                 try
                 {
-                    WriteCadMessage($"\n[SewerSystem] Conectando ao orquestrador em {IP}:{PORT}...\n");
+                    currentAtempt += 1;
+                    WriteCadMessage($"\n[SewerSystem] Conectando ao orquestrador em {IP}:{PORT}... Tentativa: {currentAtempt} Maximo {MAX_ATTEMPT}\n");
+
                     _client = new TcpClient();
                     await _client.ConnectAsync(IP, PORT);
                     _stream = _client.GetStream();
                     _reader = new StreamReader(_stream, new UTF8Encoding(false));
                     _writer = new StreamWriter(_stream, new UTF8Encoding(false)) { AutoFlush = true };
-
-                    // Envio do Handshake (manifest.json minificado em linha única com \n)
-                    var manifestJson = LoadManifestJson();
-                    await _writer.WriteLineAsync(manifestJson);
-                    await _writer.FlushAsync();
-                    WriteCadMessage("\n[SewerSystem] Conectado e Handshake enviado com sucesso!\n");
 
                     // Task responsável por escutar o canal CadToSocket e transmitir ao orquestrador
                     var sendTask = Task.Run(async () =>
@@ -176,8 +155,7 @@ namespace SewerSystem
                             if (request != null)
                             {
                                 var action = request.ActionOrMethod;
-                                if (action.Equals("extract_data", StringComparison.OrdinalIgnoreCase) ||
-                                    action.Equals("SancadExtractor:Main.cs:main", StringComparison.OrdinalIgnoreCase))
+                                if (action.Equals("extract_data", StringComparison.OrdinalIgnoreCase))
                                 {
                                     BridgeService.Instance.ActiveRequestId = request.Id;
                                     await BridgeService.Instance.SocketToCad.Writer.WriteAsync(request, cancellationToken);
@@ -191,7 +169,6 @@ namespace SewerSystem
                                     {
                                         BridgeService.Instance.CadToSocket.Writer.TryWrite(new RpcResponse
                                         {
-                                            JsonRpc = "2.0",
                                             Id = request.Id,
                                             Error = new RpcError { Code = -32000, Message = "Nenhum documento ativo aberto no CAD." }
                                         });
@@ -211,7 +188,7 @@ namespace SewerSystem
                 {
                     if (!cancellationToken.IsCancellationRequested && !_disposed)
                     {
-                        WriteCadMessage($"\n[SewerSystem] Não foi possível conectar ao orquestrador ({ex.Message}). Tentando novamente em 5 segundos ou use RECONNECTBRIDGE.\n");
+                        WriteCadMessage($"\n[SewerSystem] Não foi possível conectar ao orquestrador ({ex.Message}). Tentando novamente em 5 segundos.\n");
                     }
                 }
                 finally
@@ -219,10 +196,14 @@ namespace SewerSystem
                     CleanupConnection();
                 }
 
-                if (!cancellationToken.IsCancellationRequested && !_disposed)
+                if (!cancellationToken.IsCancellationRequested && !_disposed && currentAtempt < MAX_ATTEMPT)
                 {
                     // Aguarda 5 segundos ou sinal do comando RECONNECTBRIDGE
                     await Task.Run(() => _reconnectTrigger.WaitOne(5000), cancellationToken);
+                } else
+                {
+                    WriteCadMessage($"\n[SewerSystem] Atingido o maximo de tentativa. Tente reconectar usando RECONNECTBRIDGE.");
+                    break;
                 }
             }
         }
@@ -253,12 +234,135 @@ namespace SewerSystem
         }
     }
 
+    public static class AssemblyLoader
+    {
+        private static readonly object _syncRoot = new();
+        private static readonly Dictionary<string, Assembly> _loadedByName =
+            new(StringComparer.OrdinalIgnoreCase);
+        private static bool _isHooked;
+        private static string _pluginDirectory = string.Empty;
+
+        /// <summary>
+        /// Registra o resolver no AppDomain e pré-carrega DLLs auxiliares da pasta do plugin.
+        /// Chame este método no início de IExtensionApplication.Initialize().
+        /// </summary>
+        public static void Initialize(params string[] preloadFileNames)
+        {
+            lock (_syncRoot)
+            {
+                _pluginDirectory = GetCurrentAssemblyDirectory();
+
+                if (!_isHooked)
+                {
+                    AppDomain.CurrentDomain.AssemblyResolve += OnAssemblyResolve;
+                    _isHooked = true;
+                }
+
+                // Pré-carrega explicitamente DLLs críticas (ex.: Newtonsoft.Json.dll)
+                // antes que o JIT tente resolver tipos sob demanda.
+                foreach (var fileName in preloadFileNames.Where(f => !string.IsNullOrWhiteSpace(f)))
+                {
+                    TryLoadFromPluginDirectory(fileName);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Carrega uma DLL específica sob demanda a partir da pasta do plugin ou de um caminho completo.
+        /// </summary>
+        public static Assembly? LoadAssembly(string pathOrFileName)
+        {
+            if (string.IsNullOrWhiteSpace(pathOrFileName))
+                return null;
+
+            lock (_syncRoot)
+            {
+                string fullPath = Path.IsPathRooted(pathOrFileName)
+                    ? pathOrFileName
+                    : Path.Combine(_pluginDirectory, pathOrFileName);
+
+                if (!File.Exists(fullPath))
+                    return null;
+
+                var asmName = AssemblyName.GetAssemblyName(fullPath);
+                if (asmName.Name != null && _loadedByName.TryGetValue(asmName.Name, out var cached))
+                    return cached;
+
+                var loaded = Assembly.LoadFrom(fullPath);
+                if (loaded.GetName().Name != null)
+                {
+                    _loadedByName[loaded.GetName().Name!] = loaded;
+                }
+
+                return loaded;
+            }
+        }
+
+        private static Assembly? OnAssemblyResolve(object? sender, ResolveEventArgs args)
+        {
+            var requestedName = new AssemblyName(args.Name);
+            if (string.IsNullOrWhiteSpace(requestedName.Name))
+                return null;
+
+            lock (_syncRoot)
+            {
+                if (_loadedByName.TryGetValue(requestedName.Name, out var alreadyLoaded))
+                    return alreadyLoaded;
+
+                // Evita loops se o próprio resolver for acionado durante LoadFrom
+                string candidatePath = Path.Combine(_pluginDirectory, requestedName.Name + ".dll");
+                if (!File.Exists(candidatePath))
+                    return null;
+
+                try
+                {
+                    var assembly = Assembly.LoadFrom(candidatePath);
+                    _loadedByName[requestedName.Name] = assembly;
+                    return assembly;
+                }
+                catch
+                {
+                    return null;
+                }
+            }
+        }
+
+        private static void TryLoadFromPluginDirectory(string fileName)
+        {
+            string normalizedName = fileName.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)
+                ? fileName
+                : fileName + ".dll";
+
+            string fullPath = Path.Combine(_pluginDirectory, normalizedName);
+            if (File.Exists(fullPath))
+            {
+                LoadAssembly(fullPath);
+            }
+        }
+
+        private static string GetCurrentAssemblyDirectory()
+        {
+            string location = Assembly.GetExecutingAssembly().Location;
+            if (!string.IsNullOrWhiteSpace(location))
+            {
+                string? dir = Path.GetDirectoryName(location);
+                if (!string.IsNullOrWhiteSpace(dir))
+                    return dir;
+            }
+
+            return AppDomain.CurrentDomain.BaseDirectory;
+        }
+    }
+
     public class SewerSystemApp : IExtensionApplication
     {
+
         public void Initialize()
         {
             try
             {
+                AssemblyLoader.Initialize("System.Text.Json.dll");
+
                 // Inicia o bridge e canais de conexão
                 _ = BridgeService.Instance;
                 PluginTcpClient.Instance.Start();
@@ -294,7 +398,7 @@ namespace SewerSystem
                     .OfType<DBText>()
                     .Select(dbtext => new TextEntity
                     {
-                        Content = dbtext.TextString,
+                        Content = dbtext.TextString.Trim(),
                         Coordinates = new TextEntity.Position
                         {
                             X = dbtext.Position.X,
@@ -329,7 +433,6 @@ namespace SewerSystem
                 ed.WriteMessage("\n[SewerSystem] Seleção cancelada pelo usuário.\n");
                 BridgeService.Instance.CadToSocket.Writer.TryWrite(new RpcResponse
                 {
-                    JsonRpc = "2.0",
                     Id = BridgeService.Instance.ActiveRequestId,
                     Error = new RpcError
                     {
@@ -343,12 +446,16 @@ namespace SewerSystem
             try
             {
                 var texts = GetTextEntities(db, objectResult.Value);
-                var extractor = new Extractor.SancadExtractor();
+
+                string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+                string logDirectory = Path.Combine(localAppData, "SewerSystem", "Logs");
+                Directory.CreateDirectory(logDirectory);
+
+                var extractor = new Extractor.SancadExtractor(logDirectory);
                 var result = extractor.Entry(texts);
 
                 BridgeService.Instance.CadToSocket.Writer.TryWrite(new RpcResponse
                 {
-                    JsonRpc = "2.0",
                     Id = BridgeService.Instance.ActiveRequestId,
                     Result = result
                 });
@@ -360,7 +467,6 @@ namespace SewerSystem
                 ed.WriteMessage($"\n[SewerSystem] Erro na extração: {ex.Message}\n");
                 BridgeService.Instance.CadToSocket.Writer.TryWrite(new RpcResponse
                 {
-                    JsonRpc = "2.0",
                     Id = BridgeService.Instance.ActiveRequestId,
                     Error = new RpcError
                     {

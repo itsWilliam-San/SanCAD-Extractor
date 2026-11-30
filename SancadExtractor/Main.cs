@@ -1,11 +1,13 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using MoreLinq.Extensions;
 using SewerSystem.Contracts;
+using Serilog;
 
 [assembly: InternalsVisibleTo("SancadExtractor.Tests")]
 
@@ -17,7 +19,7 @@ namespace Extractor
         internal static readonly Regex Collection = new Regex(@"^COLETOR: \d+$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
         #region StationNames
-        internal static readonly Regex Manhole = new Regex(@"^SB\d+-\d$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        internal static readonly Regex Manhole = new Regex(@"^SB\d+-\d+$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
         internal static readonly Regex Intermediate = new Regex(@"^\d+-\d+E\d+$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
         internal static readonly Regex StepDrop = new Regex(@"^TQ\s\d(?:[.,]\d+)?$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
         internal static readonly Regex DropPipe = new Regex(@"^DG\s\d(?:[.,]\d+)?$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
@@ -31,6 +33,11 @@ namespace Extractor
 
     public class SancadExtractor
     {
+        public SancadExtractor(string logPath)
+        {
+            Log.Logger = new LoggerConfiguration().MinimumLevel.Debug().WriteTo.File(logPath, rollingInterval: RollingInterval.Day).CreateLogger();
+        }
+
         private enum Headers
         {
             Manhole,
@@ -116,6 +123,7 @@ namespace Extractor
         /// <summary>
         /// This function takes the raw data from SewerSystem and separates them
         /// into SectionData and StationData.
+        /// This will only return the data without the Headers.
         /// </summary>
         /// <param name="rawData"></param>
         /// <returns></returns>
@@ -142,6 +150,7 @@ namespace Extractor
                 .Select(x => x.Content)
                 .Batch(SegmentHeaders.Count);
 
+
             if (sectionDataVertical.Any(batch => batch.Length != SegmentHeaders.Count))
             {
                 throw new InvalidOperationException($"Not all sections have {SegmentHeaders.Count} elements.");
@@ -152,17 +161,18 @@ namespace Extractor
                 .ThenByDescending(x => x.Coordinates.Y)
                 .Skip(StationHeaders.Count + MixHeaders.Count)
                 .Select(x => x.Content)
-                .Batch(StationHeaders.Count)
-                .Select(t =>
-                {
-                    if (t.Length >= StationHeaders.Count)
-                    {
-                        return Regexes.Intermediate.IsMatch(t[^1]) ? [t[^1], t[0], t[1], t[2]] : t;
-                    }
+                .Batch(StationHeaders.Count);
 
-                    throw new InvalidOperationException(
-                        $"The function expected {StationHeaders.Count} elements, but got {t.Length}.");
-                });
+            stationDataVertical = stationDataVertical.Select(t =>
+            {
+                if (t.Length >= StationHeaders.Count)
+                {
+                    return Regexes.Intermediate.IsMatch(t[^1]) ? [t[^1], t[0], t[1], t[2]] : t;
+                }
+
+                throw new InvalidOperationException(
+                    $"The function expected {StationHeaders.Count} elements, but got {t.Length}. Batch: {string.Join(" | ", t)}");
+            });
 
             return (stationDataVertical.ToArray(), sectionDataVertical.ToArray());
         }
@@ -178,6 +188,8 @@ namespace Extractor
         ///
         /// These tests and meant to be simple, just checking the data structure, not if the manholes are connected probably or not, example, if
         /// a manhole is connecting above the downstream manhole, this is not checked here.
+        ///
+        /// Expected Data:" [(SB1-016, 836.729, 830.123, 6.606)]
         ///
         /// The only check that is kinda different is the Depth mismatch, this might be removed from here and join another set of tests that
         /// checks the connections.
