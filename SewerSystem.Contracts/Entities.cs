@@ -19,19 +19,6 @@ public class TextEntity
     }
 }
 
-public class PluginManifest
-{
-    public string name { get; set; } = string.Empty;
-    public string description { get; set; } = string.Empty;
-    public string version { get; set; } = string.Empty;
-    public string? repository { get; set; }
-    public string? downloadUrl { get; set; }
-    public string? icon { get; set; }
-    public string id { get; set; } = string.Empty;
-    public string category { get; set; } = "extraction";
-    public List<ExportAction> exports { get; set; } = new List<ExportAction>();
-}
-
 public class ExportAction
 {
     public string id { get; set; } = string.Empty;
@@ -70,8 +57,8 @@ public abstract class Station
 
 public class Intermediate : Station
 {
-    public Intermediate(string id, decimal terrainLevel, decimal invertLevel, decimal depth) 
-        : base(id,  terrainLevel, invertLevel, depth)
+    public Intermediate(string id, decimal terrainLevel, decimal invertLevel, decimal depth)
+        : base(id, terrainLevel, invertLevel, depth)
     {
     }
 }
@@ -93,9 +80,9 @@ public class Manhole : Station
 
         return current;
     }
-    
-    public Manhole(string id, decimal terrainLevel, decimal invertLevel, decimal depth) 
-        : base(id,  terrainLevel, invertLevel, depth)
+
+    public Manhole(string id, decimal terrainLevel, decimal invertLevel, decimal depth)
+        : base(id, terrainLevel, invertLevel, depth)
     {
     }
 }
@@ -129,23 +116,6 @@ public record Segment(
     IConnection? Connection,
     Pipe Pipe
 );
-
-[AttributeUsage(AttributeTargets.Class)]
-public class PluginInfoAttribute : Attribute
-{
-    public string Name { get; }
-    public string Description { get; }
-    public string Version { get; }
-    public string Author { get; }
-    
-    public PluginInfoAttribute(string name, string description, string version, string author)
-    {
-        Name = name;
-        Description = description;
-        Version = version;
-        Author = author;
-    }
-}
 
 #region Flux System DTO
 
@@ -244,9 +214,6 @@ public class StationDTO
 
 public class RpcRequest
 {
-    [JsonPropertyName("jsonrpc")]
-    public string JsonRpc { get; set; } = "2.0";
-
     [JsonPropertyName("id")]
     public object? Id { get; set; }
 
@@ -268,9 +235,6 @@ public class RpcRequest
 
 public class RpcResponse
 {
-    [JsonPropertyName("jsonrpc")]
-    public string JsonRpc { get; set; } = "2.0";
-
     [JsonPropertyName("id")]
     public object? Id { get; set; }
 
