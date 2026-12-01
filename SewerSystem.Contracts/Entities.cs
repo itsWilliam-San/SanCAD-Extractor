@@ -19,19 +19,6 @@ public class TextEntity
     }
 }
 
-public class PluginManifest
-{
-    public string name { get; set; } = string.Empty;
-    public string description { get; set; } = string.Empty;
-    public string version { get; set; } = string.Empty;
-    public string? repository { get; set; }
-    public string? downloadUrl { get; set; }
-    public string? icon { get; set; }
-    public string id { get; set; } = string.Empty;
-    public string category { get; set; } = "extraction";
-    public List<ExportAction> exports { get; set; } = new List<ExportAction>();
-}
-
 public class ExportAction
 {
     public string id { get; set; } = string.Empty;
@@ -129,23 +116,6 @@ public record Segment(
     IConnection? Connection,
     Pipe Pipe
 );
-
-[AttributeUsage(AttributeTargets.Class)]
-public class PluginInfoAttribute : Attribute
-{
-    public string Name { get; }
-    public string Description { get; }
-    public string Version { get; }
-    public string Author { get; }
-
-    public PluginInfoAttribute(string name, string description, string version, string author)
-    {
-        Name = name;
-        Description = description;
-        Version = version;
-        Author = author;
-    }
-}
 
 #region Flux System DTO
 

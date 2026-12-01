@@ -200,7 +200,8 @@ namespace SewerSystem
                 {
                     // Aguarda 5 segundos ou sinal do comando RECONNECTBRIDGE
                     await Task.Run(() => _reconnectTrigger.WaitOne(5000), cancellationToken);
-                } else
+                }
+                else
                 {
                     WriteCadMessage($"\n[SewerSystem] Atingido o maximo de tentativa. Tente reconectar usando RECONNECTBRIDGE.");
                     break;
@@ -447,12 +448,12 @@ namespace SewerSystem
             {
                 var texts = GetTextEntities(db, objectResult.Value);
 
-                string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-                string logDirectory = Path.Combine(localAppData, "SewerSystem", "Logs");
-                Directory.CreateDirectory(logDirectory);
+                var options = new JsonSerializerOptions
+                {
+                    WriteIndented = false
+                };
 
-                var extractor = new Extractor.SancadExtractor(logDirectory);
-                var result = extractor.Entry(texts);
+                var result = JsonSerializer.Serialize(texts, options);
 
                 BridgeService.Instance.CadToSocket.Writer.TryWrite(new RpcResponse
                 {
